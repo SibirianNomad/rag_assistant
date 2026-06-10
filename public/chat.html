@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Game Lore RAG Assistant</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #1a1d27;
+      --accent: #c9a227;
+      --text: #e8e6e3;
+      --muted: #8b8f98;
+      --user: #2a3f5f;
+      --bot: #252836;
+      --border: #2e3340;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: radial-gradient(circle at top, #1a2030 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .layout {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 24px 16px 32px;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    header h1 {
+      margin: 0 0 4px;
+      font-size: 1.6rem;
+      color: var(--accent);
+    }
+    header p { margin: 0 0 16px; color: var(--muted); font-size: 0.95rem; }
+    .controls {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    select, button {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+    }
+    button {
+      cursor: pointer;
+      background: #3d3420;
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    button:hover { filter: brightness(1.1); }
+    #chat {
+      flex: 1;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 420px;
+    }
+    .msg {
+      padding: 12px 14px;
+      border-radius: 10px;
+      line-height: 1.5;
+      max-width: 92%;
+      white-space: pre-wrap;
+    }
+    .msg.user { align-self: flex-end; background: var(--user); }
+    .msg.bot { align-self: flex-start; background: var(--bot); }
+    .citations {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .citations a { color: var(--accent); }
+    form {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    input[type="text"] {
+      flex: 1;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 1rem;
+    }
+    form button { padding: 12px 20px; }
+    .status { font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <header>
+      <h1>Game Lore RAG Assistant</h1>
+      <p>Ask about Elden Ring, Witcher, or Mass Effect — answers grounded in wiki lore with citations.</p>
+    </header>
+
+    <div class="controls">
+      <label>
+        Game:
+        <select id="gameId">
+          <option value="">All games</option>
+          <option value="elden-ring" selected>Elden Ring</option>
+          <option value="witcher">The Witcher</option>
+          <option value="mass-effect">Mass Effect</option>
+        </select>
+      </label>
+      <button type="button" id="ingestBtn">Load sample lore</button>
+    </div>
+
+    <div id="chat"></div>
+
+    <form id="form">
+      <input type="text" id="question" placeholder="Who is Malenia?" autocomplete="off" required />
+      <button type="submit">Ask</button>
+    </form>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    const chat = document.getElementById('chat');
+    const form = document.getElementById('form');
+    const questionInput = document.getElementById('question');
+    const gameSelect = document.getElementById('gameId');
+    const statusEl = document.getElementById('status');
+    const ingestBtn = document.getElementById('ingestBtn');
+
+    function addMessage(text, role, citations = []) {
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      div.textContent = text;
+
+      if (citations.length) {
+        const cite = document.createElement('div');
+        cite.className = 'citations';
+        cite.innerHTML = '<strong>Sources:</strong><br>' + citations.map(c =>
+          `[${(c.score * 100).toFixed(0)}%] <a href="${c.url}" target="_blank">${c.title}</a>`
+        ).join('<br>');
+        div.appendChild(cite);
+      }
+
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const question = questionInput.value.trim();
+      if (!question) return;
+
+      addMessage(question, 'user');
+      questionInput.value = '';
+      statusEl.textContent = 'Thinking...';
+
+      try {
+        const body = { question };
+        const gameId = gameSelect.value;
+        if (gameId) body.gameId = gameId;
+
+        const res = await fetch('/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        addMessage(data.answer, 'bot', data.citations || []);
+        statusEl.textContent = data.grounded ? 'Answer grounded in lore.' : 'No relevant lore found.';
+      } catch (err) {
+        addMessage('Error: could not reach the server.', 'bot');
+        statusEl.textContent = '';
+      }
+    });
+
+    ingestBtn.addEventListener('click', async () => {
+      statusEl.textContent = 'Queueing sample wiki chunks...';
+      try {
+        const gameId = gameSelect.value || 'elden-ring';
+        const res = await fetch('/ingest/sample', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gameId }),
+        });
+        const data = await res.json();
+        statusEl.textContent = `${data.message} (${data.queued} chunks queued)`;
+      } catch {
+        statusEl.textContent = 'Ingest failed.';
+      }
+    });
+  </script>
+</body>
+</html>

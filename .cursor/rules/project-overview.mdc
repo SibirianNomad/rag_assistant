@@ -1,0 +1,63 @@
+---
+description: Game Lore RAG Assistant — стек, bounded contexts, MVP scope
+alwaysApply: true
+---
+
+# Game Lore RAG Assistant
+
+Pet-проект: RAG-бот по лору игр (Elden Ring, Witcher, Mass Effect).
+
+## Stack
+
+- NestJS (modular monolith)
+- PostgreSQL + pgvector
+- Redis + BullMQ (async ingest)
+- OpenAI — embeddings + chat (единственный секрет: `OPENAI_API_KEY`)
+
+## Bounded Contexts
+
+| Context | Путь | Ответственность |
+|---------|------|-----------------|
+| **Knowledge** | `src/knowledge/` | ingest wiki chunks, embeddings, vector search |
+| **Conversation** | `src/conversation/` | POST /ask, RAG pipeline, chat UI |
+| **Shared** | `src/shared/` | OpenAI ports, database, base domain primitives |
+
+## Правила изоляции контекстов
+
+- Conversation **не импортирует** domain-сущности Knowledge (`LoreChunk`, `ChunkId` и т.д.)
+- Межконтекстное взаимодействие — через **domain ports** + **infrastructure adapters** (ACL)
+- Пример: `LoreRetrievalPort` → `KnowledgeLoreRetrievalAdapter`
+
+## Слои внутри BC (строго сверху вниз)
+
+```
+presentation → application → domain ← infrastructure
+```
+
+- **domain** — entities, value objects, domain services, repository **ports** (interfaces)
+- **application** — CQRS handlers, orchestration, facades (`LoreSearchService`)
+- **infrastructure** — TypeORM, BullMQ, adapters
+- **presentation** — controllers, DTOs (class-validator)
+
+## MVP endpoints
+
+- `GET /` — chat UI (`public/chat.html`)
+- `POST /ask` — `{ question, gameId? }`
+- `POST /ingest/wiki` — `{ gameId, articles[] }`
+- `POST /ingest/sample` — demo из `data/sample/`
+- `GET /ingest/stats`
+
+## Запуск
+
+```bash
+docker-compose up -d
+cp .env.example .env   # OPENAI_API_KEY
+npm run start:dev
+```
+
+## Принципы при изменениях
+
+- Минимальный diff, без over-engineering
+- Новая фича → определить BC, не ломать границы
+- Anti-hallucination: ответ только по retrieved context + citations
+- Не коммитить без явной просьбы пользователя

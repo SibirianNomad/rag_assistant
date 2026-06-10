@@ -1,0 +1,69 @@
+---
+description: DDD и NestJS conventions для src/
+globs: src/**/*.ts
+alwaysApply: false
+---
+
+# DDD + NestJS Conventions
+
+## Куда класть новый код
+
+```typescript
+// ✅ Новый aggregate / VO → domain/
+src/knowledge/domain/entities/lore-chunk.entity.ts
+src/knowledge/domain/value-objects/game-id.vo.ts
+
+// ✅ Use case → application/commands или application/queries
+src/knowledge/application/commands/ingest-wiki-chunks.handler.ts
+
+// ✅ Port (interface) → domain/repositories или domain/ports
+export const LORE_CHUNK_REPOSITORY = Symbol('LORE_CHUNK_REPOSITORY');
+
+// ✅ Реализация port → infrastructure/
+src/knowledge/infrastructure/persistence/typeorm-lore-chunk.repository.ts
+
+// ✅ HTTP → presentation/
+src/conversation/presentation/ask.controller.ts
+```
+
+## CQRS
+
+- Commands (изменение состояния) → `@CommandHandler`
+- Queries (чтение) → `@QueryHandler`
+- Handlers регистрируются в module providers
+
+## Cross-BC dependency
+
+```typescript
+// ❌ BAD — Conversation domain зависит от Knowledge entity
+import { LoreChunk } from '../../knowledge/domain/entities/lore-chunk.entity';
+
+// ✅ GOOD — port в Conversation + adapter в infrastructure
+// conversation/domain/ports/lore-retrieval.port.ts
+// conversation/infrastructure/adapters/knowledge-lore-retrieval.adapter.ts
+```
+
+## TypeScript (isolatedModules)
+
+```typescript
+// ✅ Типы в @Inject() constructor — import type
+import type { EmbeddingPort } from '../../../shared/infrastructure/openai/embedding.port';
+import { EMBEDDING_PORT } from '../../../shared/infrastructure/openai/embedding.port';
+```
+
+## Ingest pipeline
+
+1. Controller → `IngestWikiChunksCommand`
+2. Handler → chunking (domain service) → BullMQ queue
+3. `IngestProcessor` → embed batch → save via repository port
+
+## RAG pipeline
+
+1. `POST /ask` → `AskQuestionQuery`
+2. Embed question → `LoreRetrievalPort.findRelevant()`
+3. `LoreAnsweringDomainService` — threshold 0.3, build context
+4. OpenAI chat → `LoreAnswer` with citations
+
+## Sample data
+
+Demo lore: `data/sample/{elden-ring,witcher,mass-effect}.json`
