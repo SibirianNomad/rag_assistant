@@ -24,14 +24,16 @@ export class RagAnswerService {
   ) {}
 
   async answer(question: string, gameId?: string): Promise<LoreAnswer> {
-    const embedding = await this.embeddingPort.embed(question);
+    const retrievalQuery = this.buildRetrievalQuery(question, gameId);
+    const embedding = await this.embeddingPort.embed(retrievalQuery);
     const snippets = await this.loreRetrieval.findRelevant(embedding, 5, gameId);
 
     if (!this.loreAnswering.hasSufficientContext(snippets)) {
       return LoreAnswer.noContext();
     }
 
-    const context = this.loreAnswering.buildPromptContext(snippets);
+    const relevant = this.loreAnswering.filterRelevant(snippets);
+    const context = this.loreAnswering.buildPromptContext(relevant);
     const answerText = await this.chatPort.complete([
       { role: 'system', content: LORE_SYSTEM_PROMPT },
       {
@@ -40,6 +42,23 @@ export class RagAnswerService {
       },
     ]);
 
-    return this.loreAnswering.composeAnswer(answerText, snippets);
+    return this.loreAnswering.composeAnswer(answerText, relevant);
+  }
+
+  /** Embeddings for questions often diverge from descriptive wiki text — enrich the search query. */
+  private buildRetrievalQuery(question: string, gameId?: string): string {
+    let query = question.replace(/\s+/g, ' ').trim();
+    query = query.replace(
+      /^(кто такой|что такое|как нападает|расскажи про|опиши|что известно про)\s+/iu,
+      '',
+    );
+    query = query.replace(/[?.!]+$/u, '').trim();
+    if (gameId) {
+      const gameWords = gameId.replace(/-/g, ' ');
+      if (!query.toLowerCase().includes(gameWords)) {
+        query = `${query} ${gameWords}`;
+      }
+    }
+    return query;
   }
 }

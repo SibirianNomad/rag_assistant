@@ -1,0 +1,10 @@
+# Production overlay: docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+services:
+  app:
+    build:
+      target: production
+    command: node dist/main.js
+    environment:
+      CHOKIDAR_USEPOLLING: ""
+      WATCHPACK_POLLING: ""
+    volumes: !reset []

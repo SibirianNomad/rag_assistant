@@ -3,7 +3,7 @@ import { RetrievedLoreSnippet } from '../value-objects/retrieved-lore-snippet.vo
 import { LoreAnswer } from '../value-objects/lore-answer.vo';
 import { ContextBuilderService } from './context-builder.service';
 
-export const RELEVANCE_THRESHOLD = 0.3;
+export const RELEVANCE_THRESHOLD = 0.22;
 
 export const LORE_SYSTEM_PROMPT = `You are a Game Lore assistant. Answer ONLY using the provided context from game wikis.
 Rules:
@@ -18,8 +18,11 @@ export class LoreAnsweringDomainService {
   constructor(private readonly contextBuilder: ContextBuilderService) {}
 
   hasSufficientContext(snippets: RetrievedLoreSnippet[]): boolean {
-    if (snippets.length === 0) return false;
-    return snippets[0].isRelevant(RELEVANCE_THRESHOLD);
+    return this.filterRelevant(snippets).length > 0;
+  }
+
+  filterRelevant(snippets: RetrievedLoreSnippet[]): RetrievedLoreSnippet[] {
+    return snippets.filter((s) => s.isRelevant(RELEVANCE_THRESHOLD));
   }
 
   buildPromptContext(snippets: RetrievedLoreSnippet[]): string {

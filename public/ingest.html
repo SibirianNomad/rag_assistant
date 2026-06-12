@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manage Lore — Game Lore RAG</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #1a1d27;
+      --accent: #c9a227;
+      --text: #e8e6e3;
+      --muted: #8b8f98;
+      --border: #2e3340;
+      --success: #5a9a6e;
+      --danger: #b85c5c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: radial-gradient(circle at top, #1a2030 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .layout {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+    header h1 {
+      margin: 0 0 4px;
+      font-size: 1.6rem;
+      color: var(--accent);
+    }
+    header p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    nav {
+      display: flex;
+      gap: 16px;
+      margin: 16px 0 24px;
+      font-size: 0.9rem;
+    }
+    nav a { color: var(--accent); text-decoration: none; }
+    nav a:hover { text-decoration: underline; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 1.1rem;
+      color: var(--accent);
+    }
+    .hint {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 16px;
+      line-height: 1.5;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input[type="text"], textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    textarea { min-height: 140px; resize: vertical; line-height: 1.5; }
+    .field { margin-bottom: 14px; }
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: end;
+    }
+    .row .field { flex: 1; min-width: 200px; }
+    button {
+      cursor: pointer;
+      background: #3d3420;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 0.9rem;
+    }
+    button:hover { filter: brightness(1.1); }
+    button.secondary {
+      background: var(--panel);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    button.danger {
+      border-color: var(--danger);
+      color: #e8a0a0;
+      background: #2a1a1a;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 500; }
+    .empty { color: var(--muted); font-size: 0.9rem; padding: 8px 0; }
+    .status {
+      margin-top: 14px;
+      font-size: 0.9rem;
+      min-height: 1.4em;
+    }
+    .status.ok { color: var(--success); }
+    .status.err { color: var(--danger); }
+    .article {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 12px;
+      background: var(--bg);
+    }
+    .article-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .article-head strong { color: var(--text); }
+    .total-badge {
+      display: inline-block;
+      background: #2a2520;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-left: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <header>
+      <h1>Manage Lore</h1>
+      <p>Загрузка wiki-статей в базу знаний</p>
+    </header>
+
+    <nav>
+      <a href="/">← Chat</a>
+      <a href="#" id="refreshStats">Обновить статистику</a>
+    </nav>
+
+    <section class="card">
+      <h2>База знаний <span class="total-badge" id="totalBadge">0 chunks</span></h2>
+      <div id="unindexedBanner" class="hint" style="display:none; color: var(--danger);"></div>
+      <div id="statsTable"></div>
+      <div class="actions" id="reindexActions" style="display:none; margin-top: 12px;">
+        <button type="button" class="secondary" id="reindexBtn">Доиндексировать без embedding</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Добавить лор</h2>
+      <p class="hint">
+        Укажите идентификатор игры (slug, например <code>elden-ring</code>) и одну или несколько wiki-статей.
+        Текст будет разбит на чанки, для каждого посчитается embedding и запись попадёт в очередь индексации.
+        Подождите ~10–30 секунд перед вопросами в чате.
+      </p>
+
+      <form id="ingestForm">
+        <div class="field">
+          <label for="gameId">Game ID</label>
+          <input type="text" id="gameId" list="gameIds" placeholder="elden-ring" required />
+          <datalist id="gameIds"></datalist>
+        </div>
+
+        <div id="articles"></div>
+
+        <div class="actions">
+          <button type="button" class="secondary" id="addArticleBtn">+ Ещё статья</button>
+          <button type="submit">Загрузить в базу</button>
+          <button type="button" class="secondary" id="sampleBtn">Загрузить demo sample</button>
+        </div>
+      </form>
+
+      <div class="status" id="status"></div>
+    </section>
+  </div>
+
+  <script>
+    const statsTable = document.getElementById('statsTable');
+    const totalBadge = document.getElementById('totalBadge');
+    const unindexedBanner = document.getElementById('unindexedBanner');
+    const reindexActions = document.getElementById('reindexActions');
+    const gameIdInput = document.getElementById('gameId');
+    const gameIdsList = document.getElementById('gameIds');
+    const articlesEl = document.getElementById('articles');
+    const statusEl = document.getElementById('status');
+    const ingestForm = document.getElementById('ingestForm');
+
+    let articleCount = 0;
+
+    function setStatus(text, type = '') {
+      statusEl.textContent = text;
+      statusEl.className = 'status' + (type ? ' ' + type : '');
+    }
+
+    function createArticleBlock(index) {
+      const block = document.createElement('div');
+      block.className = 'article';
+      block.dataset.index = String(index);
+      block.innerHTML = `
+        <div class="article-head">
+          <strong>Статья ${index}</strong>
+          ${index > 1 ? '<button type="button" class="danger remove-article">Удалить</button>' : ''}
+        </div>
+        <div class="field">
+          <label>Title</label>
+          <input type="text" class="article-title" placeholder="Malenia, Blade of Miquella" required />
+        </div>
+        <div class="field">
+          <label>URL</label>
+          <input type="text" class="article-url" placeholder="https://eldenring.wiki/..." required />
+        </div>
+        <div class="field">
+          <label>Content</label>
+          <textarea class="article-content" placeholder="Текст wiki-статьи..." required></textarea>
+        </div>
+      `;
+      block.querySelector('.remove-article')?.addEventListener('click', () => {
+        block.remove();
+        renumberArticles();
+      });
+      return block;
+    }
+
+    function renumberArticles() {
+      articlesEl.querySelectorAll('.article').forEach((el, i) => {
+        el.querySelector('strong').textContent = `Статья ${i + 1}`;
+      });
+    }
+
+    function addArticle() {
+      articleCount += 1;
+      articlesEl.appendChild(createArticleBlock(articleCount));
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/ingest/stats');
+        const data = await res.json();
+        totalBadge.textContent = `${data.total} chunks`;
+
+        if (data.unindexed > 0) {
+          unindexedBanner.style.display = 'block';
+          unindexedBanner.textContent =
+            `${data.unindexed} chunks без embedding — поиск по ним не работает. Нажмите «Доиндексировать».`;
+          reindexActions.style.display = 'flex';
+        } else {
+          unindexedBanner.style.display = 'none';
+          reindexActions.style.display = 'none';
+        }
+
+        gameIdsList.innerHTML = '';
+        if (!data.games.length) {
+          statsTable.innerHTML = '<div class="empty">База пустая — загрузите первую статью.</div>';
+          return;
+        }
+
+        statsTable.innerHTML = `
+          <table>
+            <thead>
+              <tr><th>Game ID</th><th>Chunks</th></tr>
+            </thead>
+            <tbody>
+              ${data.games.map(g => `
+                <tr>
+                  <td><code>${g.gameId}</code></td>
+                  <td>${g.chunks}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+
+        data.games.forEach(g => {
+          const opt = document.createElement('option');
+          opt.value = g.gameId;
+          gameIdsList.appendChild(opt);
+        });
+      } catch {
+        statsTable.innerHTML = '<div class="empty">Не удалось загрузить статистику.</div>';
+      }
+    }
+
+    function collectArticles() {
+      return [...articlesEl.querySelectorAll('.article')].map(block => ({
+        title: block.querySelector('.article-title').value.trim(),
+        url: block.querySelector('.article-url').value.trim(),
+        content: block.querySelector('.article-content').value.trim(),
+      }));
+    }
+
+    ingestForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const gameId = gameIdInput.value.trim().toLowerCase();
+      const articles = collectArticles();
+
+      if (!gameId || !articles.length) return;
+
+      setStatus('Отправка в очередь индексации...');
+
+      try {
+        const res = await fetch('/ingest/wiki', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gameId, articles }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message?.join?.('\n') || 'Ошибка загрузки');
+        }
+
+        const data = await res.json();
+        setStatus(
+          `${data.message}: ${data.queued} chunks поставлено в очередь. Подождите индексацию (~10–30 сек).`,
+          'ok',
+        );
+        articlesEl.innerHTML = '';
+        articleCount = 0;
+        addArticle();
+        await loadStats();
+      } catch (err) {
+        setStatus(err.message || 'Ошибка загрузки.', 'err');
+      }
+    });
+
+    document.getElementById('sampleBtn').addEventListener('click', async () => {
+      const gameId = gameIdInput.value.trim().toLowerCase() || 'elden-ring';
+      gameIdInput.value = gameId;
+      setStatus(`Загрузка demo sample для "${gameId}"...`);
+
+      try {
+        const res = await fetch('/ingest/sample', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gameId }),
+        });
+
+        if (!res.ok) throw new Error('Sample не найден для этой игры');
+
+        const data = await res.json();
+        setStatus(`${data.message}: ${data.queued} chunks. Подождите индексацию.`, 'ok');
+        await loadStats();
+      } catch (err) {
+        setStatus(
+          err.message || 'Demo sample доступен только для elden-ring, witcher, mass-effect.',
+          'err',
+        );
+      }
+    });
+
+    document.getElementById('reindexBtn').addEventListener('click', async () => {
+      const gameId = gameIdInput.value.trim().toLowerCase() || undefined;
+      setStatus('Индексация chunks без embedding...');
+
+      try {
+        const res = await fetch('/ingest/reindex', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(gameId ? { gameId } : {}),
+        });
+        if (!res.ok) throw new Error('Ошибка индексации');
+
+        const data = await res.json();
+        setStatus(data.message, 'ok');
+        await loadStats();
+      } catch (err) {
+        setStatus(err.message || 'Ошибка индексации.', 'err');
+      }
+    });
+
+    document.getElementById('addArticleBtn').addEventListener('click', addArticle);
+    document.getElementById('refreshStats').addEventListener('click', (e) => {
+      e.preventDefault();
+      loadStats();
+    });
+
+    addArticle();
+    loadStats();
+    setInterval(loadStats, 8000);
+  </script>
+</body>
+</html>

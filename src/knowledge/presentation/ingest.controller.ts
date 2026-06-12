@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
+import { Body, Controller, Get, Post, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { CommandBus } from '@nestjs/cqrs';
 import { IngestWikiChunksCommand } from '../application/commands/ingest-wiki-chunks.command';
 import { LoreSearchService } from '../application/services/lore-search.service';
 import { IngestSampleDto, IngestWikiChunksDto } from './dto/ingest.dto';
@@ -12,6 +13,15 @@ export class IngestController {
     private readonly commandBus: CommandBus,
     private readonly loreSearch: LoreSearchService,
   ) {}
+
+  @Get()
+  ingestUi(@Res() res: Response) {
+    const html = readFileSync(
+      join(process.cwd(), 'public', 'ingest.html'),
+      'utf-8',
+    );
+    res.type('html').send(html);
+  }
 
   @Post('wiki')
   async ingestWiki(@Body() dto: IngestWikiChunksDto) {
@@ -47,13 +57,18 @@ export class IngestController {
 
   @Get('stats')
   async stats() {
-    const games = ['elden-ring', 'witcher', 'mass-effect'];
-    const counts = await Promise.all(
-      games.map(async (gameId) => ({
-        gameId,
-        chunks: await this.loreSearch.countByGame(gameId),
-      })),
-    );
-    return { games: counts };
+    return this.loreSearch.getIngestStats();
+  }
+
+  @Post('reindex')
+  async reindex(@Body() dto: IngestSampleDto) {
+    const result = await this.loreSearch.reindexUnembedded(dto.gameId);
+    return {
+      message:
+        result.reindexed > 0
+          ? `Indexed ${result.reindexed} chunks without embeddings`
+          : 'All chunks are already indexed',
+      ...result,
+    };
   }
 }

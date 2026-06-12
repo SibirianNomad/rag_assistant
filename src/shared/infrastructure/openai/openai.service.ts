@@ -20,9 +20,9 @@ export class OpenAiService implements EmbeddingPort, ChatPort {
       'text-embedding-3-small',
     );
     this.chatModel = this.config.get<string>('CHAT_MODEL', 'gpt-4o-mini');
-    this.embeddingDimensions = this.config.get<number>(
-      'EMBEDDING_DIMENSIONS',
-      1536,
+    this.embeddingDimensions = parseInt(
+      this.config.get<string>('EMBEDDING_DIMENSIONS', '1536'),
+      10,
     );
   }
 

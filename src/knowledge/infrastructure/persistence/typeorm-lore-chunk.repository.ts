@@ -22,7 +22,10 @@ export class TypeormLoreChunkRepository
     private readonly dataSource: DataSource,
     config: ConfigService,
   ) {
-    this.dimensions = config.get<number>('EMBEDDING_DIMENSIONS', 1536);
+    this.dimensions = parseInt(
+      config.get<string>('EMBEDDING_DIMENSIONS', '1536'),
+      10,
+    );
   }
 
   async onModuleInit(): Promise<void> {
@@ -110,6 +113,62 @@ export class TypeormLoreChunkRepository
 
   async countByGame(gameId: string): Promise<number> {
     return this.repo.count({ where: { gameId } });
+  }
+
+  async countGroupByGame(): Promise<Array<{ gameId: string; chunks: number }>> {
+    const rows: Array<{ gameId: string; chunks: number }> =
+      await this.dataSource.query(`
+      SELECT game_id AS "gameId", COUNT(*)::int AS chunks
+      FROM lore_chunks
+      GROUP BY game_id
+      ORDER BY game_id
+    `);
+    return rows;
+  }
+
+  async findUnembedded(gameId?: string): Promise<LoreChunk[]> {
+    const rows: Array<{
+      id: string;
+      game_id: string;
+      content: string;
+      source_title: string;
+      source_url: string;
+      chunk_index: number;
+    }> = await this.dataSource.query(
+      `
+      SELECT id, game_id, content, source_title, source_url, chunk_index
+      FROM lore_chunks
+      WHERE embedding IS NULL
+        AND ($1::text IS NULL OR game_id = $1)
+      ORDER BY created_at ASC
+      `,
+      [gameId ?? null],
+    );
+
+    return rows.map((row) => {
+      const entity = new LoreChunkOrmEntity();
+      entity.id = row.id;
+      entity.gameId = row.game_id;
+      entity.content = row.content;
+      entity.sourceTitle = row.source_title;
+      entity.sourceUrl = row.source_url;
+      entity.chunkIndex = row.chunk_index;
+      entity.embedding = null;
+      return LoreChunkMapper.toDomain(entity);
+    });
+  }
+
+  async countUnembedded(gameId?: string): Promise<number> {
+    const rows: Array<{ count: string }> = await this.dataSource.query(
+      `
+      SELECT COUNT(*)::int AS count
+      FROM lore_chunks
+      WHERE embedding IS NULL
+        AND ($1::text IS NULL OR game_id = $1)
+      `,
+      [gameId ?? null],
+    );
+    return Number(rows[0]?.count ?? 0);
   }
 
   private async updateEmbedding(id: string, embedding: number[]): Promise<void> {

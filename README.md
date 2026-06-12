@@ -35,20 +35,39 @@ src/
 
 ## Quick Start
 
-```bash
-# 1. Infrastructure
-docker compose up -d
+### Docker (recommended)
 
-# 2. Env
+```bash
 cp .env.example .env
 # → set OPENAI_API_KEY
 
-# 3. Run
+docker compose up --build
+# или: npm run docker:up
+```
+
+При сохранении файлов в `src/`, `public/`, `data/` NestJS автоматически пересобирает и перезапускает app (watch mode + volume mount).
+
+Production-образ без watch:
+
+```bash
+npm run docker:prod
+```
+
+Open **http://localhost:$APP_HOST_PORT** — chat UI (порт из `.env`, по умолчанию `3000`).
+
+### Local dev
+
+```bash
+docker compose up -d postgres redis
+
+cp .env.example .env
+# → set OPENAI_API_KEY
+
 npm install
 npm run start:dev
 ```
 
-Open **http://localhost:3000** — chat UI.
+При локальном запуске `DATABASE_PORT` и `REDIS_PORT` должны совпадать с `POSTGRES_HOST_PORT` и `REDIS_HOST_PORT` из `.env`.
 
 ## API
 

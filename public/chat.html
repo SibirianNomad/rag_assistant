@@ -37,6 +37,14 @@
       color: var(--accent);
     }
     header p { margin: 0 0 16px; color: var(--muted); font-size: 0.95rem; }
+    nav {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+    }
+    nav a { color: var(--accent); text-decoration: none; }
+    nav a:hover { text-decoration: underline; }
     .controls {
       display: flex;
       gap: 12px;
@@ -102,24 +110,41 @@
       font-size: 1rem;
     }
     form button { padding: 12px 20px; }
-    .status { font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
+    .status.warn { color: var(--accent); }
+    #emptyBanner {
+      display: none;
+      background: #2a2520;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+    #emptyBanner a { color: var(--accent); }
   </style>
 </head>
 <body>
   <div class="layout">
     <header>
       <h1>Game Lore RAG Assistant</h1>
-      <p>Ask about Elden Ring, Witcher, or Mass Effect — answers grounded in wiki lore with citations.</p>
+      <p>Задавайте вопросы по загруженному лору — ответы с citations из wiki.</p>
     </header>
+
+    <nav>
+      <a href="/ingest">Manage lore →</a>
+    </nav>
+
+    <div id="emptyBanner">
+      База знаний пустая.
+      <a href="/ingest">Загрузите лор</a> или нажмите «Load sample lore».
+    </div>
 
     <div class="controls">
       <label>
         Game:
         <select id="gameId">
           <option value="">All games</option>
-          <option value="elden-ring" selected>Elden Ring</option>
-          <option value="witcher">The Witcher</option>
-          <option value="mass-effect">Mass Effect</option>
         </select>
       </label>
       <button type="button" id="ingestBtn">Load sample lore</button>
@@ -141,6 +166,30 @@
     const gameSelect = document.getElementById('gameId');
     const statusEl = document.getElementById('status');
     const ingestBtn = document.getElementById('ingestBtn');
+    const emptyBanner = document.getElementById('emptyBanner');
+
+    async function loadGames() {
+      try {
+        const res = await fetch('/ingest/stats');
+        const data = await res.json();
+        const selected = gameSelect.value;
+        gameSelect.innerHTML = '<option value="">All games</option>';
+        data.games.forEach(g => {
+          const opt = document.createElement('option');
+          opt.value = g.gameId;
+          opt.textContent = `${g.gameId} (${g.chunks})`;
+          gameSelect.appendChild(opt);
+        });
+        if (selected && [...gameSelect.options].some(o => o.value === selected)) {
+          gameSelect.value = selected;
+        } else if (data.games.length) {
+          gameSelect.value = data.games[0].gameId;
+        }
+        emptyBanner.style.display = data.total === 0 ? 'block' : 'none';
+      } catch {
+        emptyBanner.style.display = 'block';
+      }
+    }
 
     function addMessage(text, role, citations = []) {
       const div = document.createElement('div');
@@ -198,11 +247,14 @@
           body: JSON.stringify({ gameId }),
         });
         const data = await res.json();
-        statusEl.textContent = `${data.message} (${data.queued} chunks queued)`;
+        statusEl.textContent = `${data.message} (${data.queued} chunks queued). Wait ~10–30s before asking.`;
+        loadGames();
       } catch {
         statusEl.textContent = 'Ingest failed.';
       }
     });
+
+    loadGames();
   </script>
 </body>
 </html>
